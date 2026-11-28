@@ -178,7 +178,10 @@ export const BookingSystemModal = ({ initialServiceId, onClose, onBookingSuccess
     );
   };
 
-  const handleConfirmBooking = () => {
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState(null);
+
+  const handleConfirmBooking = async () => {
     const randomRef = 'VC-' + new Date().getFullYear() + '-' + Math.floor(1000 + Math.random() * 9000);
     const bookingSummary = {
       bookingId: randomRef,
@@ -195,6 +198,30 @@ export const BookingSystemModal = ({ initialServiceId, onClose, onBookingSuccess
       estimatedPrice: priceEstimate.finalTotal,
       promoApplied: promoApplied ? promoCode : null
     };
+
+    setIsSubmitting(true);
+    setSubmitError(null);
+
+    // Send booking to backend for notifications (email, WhatsApp, Google Sheets)
+    try {
+      const response = await fetch('/.netlify/functions/submit-booking', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(bookingSummary)
+      });
+
+      if (!response.ok) {
+        console.warn('Booking notification API returned non-OK status:', response.status);
+      } else {
+        const result = await response.json();
+        console.log('Booking notifications sent:', result.notifications);
+      }
+    } catch (err) {
+      // Don't block the booking confirmation even if notifications fail
+      console.warn('Booking notification failed (booking still confirmed):', err.message);
+    }
+
+    setIsSubmitting(false);
 
     if (onBookingSuccess) {
       onBookingSuccess(bookingSummary);
@@ -940,10 +967,20 @@ export const BookingSystemModal = ({ initialServiceId, onClose, onBookingSuccess
               <button
                 onClick={handleConfirmBooking}
                 className="btn btn-accent"
-                style={{ fontWeight: 800, padding: '12px 24px' }}
+                disabled={isSubmitting}
+                style={{ fontWeight: 800, padding: '12px 24px', opacity: isSubmitting ? 0.7 : 1 }}
               >
-                <CheckCircle2 size={18} />
-                <span>CONFIRM BOOKING REQUEST</span>
+                {isSubmitting ? (
+                  <>
+                    <span style={{ display: 'inline-block', animation: 'spin 1s linear infinite', width: '18px', height: '18px', border: '2px solid #fff', borderTopColor: 'transparent', borderRadius: '50%' }} />
+                    <span>SUBMITTING...</span>
+                  </>
+                ) : (
+                  <>
+                    <CheckCircle2 size={18} />
+                    <span>CONFIRM BOOKING REQUEST</span>
+                  </>
+                )}
               </button>
             )}
           </div>
